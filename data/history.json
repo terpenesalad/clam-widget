@@ -722,5 +722,15 @@
   "countries": {
    "AU": 1
   }
+ },
+ "2026-12-01": {
+  "adds": 2,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "BR": 1,
+   "DE": 1
+  }
  }
 }
