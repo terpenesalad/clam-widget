@@ -750,5 +750,16 @@
   "countries": {
    "US": 1
   }
+ },
+ "2026-12-06": {
+  "adds": 3,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "BR": 1,
+   "GB": 1,
+   "US": 1
+  }
  }
 }
