@@ -1,13 +1,13 @@
 {
   "title": "CLAM WISHLISTS",
-  "total": 134,
-  "total_text": "134",
-  "latest_day": "2026-12-06",
-  "latest_day_text": "6 Dec",
+  "total": 137,
+  "total_text": "137",
+  "latest_day": "2026-12-07",
+  "latest_day_text": "7 Dec",
   "latest_change": 3,
   "latest_change_text": "+3",
-  "week_change": 7,
-  "week_change_text": "+7",
+  "week_change": 10,
+  "week_change_text": "+10",
   "top_countries": [
     {
       "code": "US",
@@ -15,19 +15,19 @@
     },
     {
       "code": "AU",
-      "adds": 25
+      "adds": 26
     },
     {
       "code": "GB",
       "adds": 14
     },
     {
-      "code": "DE",
+      "code": "BR",
       "adds": 5
     },
     {
-      "code": "BR",
-      "adds": 4
+      "code": "DE",
+      "adds": 5
     },
     {
       "code": "CN",
@@ -106,6 +106,10 @@
       "adds": 1
     },
     {
+      "code": "HU",
+      "adds": 1
+    },
+    {
       "code": "ID",
       "adds": 1
     },
@@ -146,6 +150,6 @@
       "adds": 1
     }
   ],
-  "country_count": 34,
-  "checked_at": "09:55"
+  "country_count": 35,
+  "checked_at": "19:15"
 }
