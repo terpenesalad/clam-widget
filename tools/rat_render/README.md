@@ -21,3 +21,8 @@ The fur material is rendered matte (glTF defaults metalness to 1, which caused a
 `darken.py rat.gltf dark.gltf 0.27 1.6 1.8` darkens/warms only the brown fur (tail, pink and
 white fur untouched); run `recolor.py` on its output for the paws, then render from that.
 The full-screen QR screen uses its own 60fps idle frames (`rat_qr_*`, 540px wide).
+
+## December 2026 model
+The rat was replaced with a new, higher-detail model (2246 verts, 2048px texture) whose texture
+already has the pink paws and dark fur, so `recolor.py`/`darken.py` are not used for it. Render it
+as-is (matte fur) with the Godot eyes added by `index.html`; same crop box and frame layout as before.
