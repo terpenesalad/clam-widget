@@ -772,5 +772,15 @@
    "BR": 1,
    "HU": 1
   }
+ },
+ "2026-12-08": {
+  "adds": 3,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "GB": 1,
+   "US": 2
+  }
  }
 }
