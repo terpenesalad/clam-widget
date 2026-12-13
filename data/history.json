@@ -791,5 +791,14 @@
   "countries": {
    "GB": 1
   }
+ },
+ "2026-12-12": {
+  "adds": 1,
+  "deletes": 1,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "TR": 1
+  }
  }
 }
