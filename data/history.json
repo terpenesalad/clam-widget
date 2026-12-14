@@ -800,5 +800,14 @@
   "countries": {
    "TR": 1
   }
+ },
+ "2026-12-13": {
+  "adds": 1,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "US": 1
+  }
  }
 }
