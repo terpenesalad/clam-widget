@@ -818,5 +818,24 @@
   "countries": {
    "UA": 1
   }
+ },
+ "2026-12-15": {
+  "adds": 19,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "BR": 2,
+   "CL": 1,
+   "CN": 1,
+   "DE": 1,
+   "GB": 1,
+   "IN": 1,
+   "KZ": 1,
+   "NL": 2,
+   "RU": 2,
+   "UA": 1,
+   "US": 6
+  }
  }
 }
