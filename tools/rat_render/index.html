@@ -28,6 +28,7 @@ new GLTFLoader().load(new URLSearchParams(location.search).get('m')||'rat.gltf',
   mixer=new THREE.AnimationMixer(model);
   g.animations.forEach(c=>clips[c.name]=c);
   addEyes(model);
+  addWhiskers(model);
   window.ready=true;
 });
 function addEyes(model){
@@ -81,6 +82,74 @@ function addEyes(model){
     }
   };
 }
+function addWhiskers(model){
+  // White whiskers fanning from both sides of her snout, attached to the head bone so they move with her.
+  const W=Object.assign({count:7, len:1.35, root:0.03, tip:0.004, sag:0.12, back:0.55}, window.WHISKERS||{});
+  const head=model.getObjectByName('Bip01_Head_010'); const anchor=head.children.find(c=>c.isGroup)||head;
+  model.updateMatrixWorld(true); let mesh=null; model.traverse(o=>{if(o.isSkinnedMesh) mesh=o;}); mesh.skeleton.update();
+  const pos=mesh.geometry.attributes.position, v=new THREE.Vector3(), world=[];
+  for(let i=0;i<pos.count;i++){ mesh.getVertexPosition(i,v); world.push(mesh.localToWorld(v.clone())); }
+  // she faces -Z in the model: the nose tip is the frontmost vertex
+  let nose=world[0]; for(const p of world) if(p.z<nose.z) nose=p;
+  const eyeMid=anchor.localToWorld(new THREE.Vector3(1.05,1.72,0));
+  const L=nose.distanceTo(eyeMid);                       // nose-to-eyes distance (world units)
+  const toA=(p)=>anchor.worldToLocal(p.clone());
+  const q=new THREE.Quaternion(); anchor.getWorldQuaternion(q); const qi=q.clone().invert();
+  const dirA=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(qi).normalize();
+  const fwd=dirA(0,0,-1), up=dirA(0,1,0);
+  const s=anchor.getWorldScale(new THREE.Vector3()).x;   // world units per anchor unit
+  const LA=L/s;
+  const mat=new THREE.MeshLambertMaterial({color:0xffffff, emissive:0x777777, transparent:true, opacity:0.92});
+  function whisker(p0,dir,len){
+    const p2=p0.clone().addScaledVector(dir,len).addScaledVector(up,-W.sag*len).addScaledVector(fwd,-0.08*len);
+    const p1=p0.clone().addScaledVector(dir,len*0.5).addScaledVector(up,-0.02*len);
+    const curve=new THREE.QuadraticBezierCurve3(p0,p1,p2), N=24, S=6;
+    const frames=curve.computeFrenetFrames(N,false), posA=[], idx=[];
+    for(let i=0;i<=N;i++){ const u=i/N, c=curve.getPointAt(u), r=W.tip+(W.root-W.tip)*Math.pow(1-u,1.4);
+      for(let j=0;j<S;j++){ const a=j/S*Math.PI*2;
+        const o=frames.normals[i].clone().multiplyScalar(Math.cos(a)*r).addScaledVector(frames.binormals[i],Math.sin(a)*r);
+        posA.push(c.x+o.x,c.y+o.y,c.z+o.z); } }
+    for(let i=0;i<N;i++) for(let j=0;j<S;j++){ const a=i*S+j,b=i*S+(j+1)%S,c=(i+1)*S+j,d=(i+1)*S+(j+1)%S; idx.push(a,c,b,b,c,d); }
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(posA,3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m=new THREE.Mesh(geo,mat); m.frustumCulled=false; anchor.add(m);
+  }
+  for(const side of [-1,1]){
+    // whisker pad: the side of the snout a little behind the nose tip
+    const zb=nose.z+W.back*0.35*L;
+    const pad=world.filter(p=>Math.abs(p.z-zb)<0.12*L && Math.abs(p.y-(nose.y+0.08*L))<0.18*L && Math.sign(p.x-nose.x)===side);
+    let root=pad[0]; for(const p of pad) if(Math.abs(p.x-nose.x)>Math.abs(root.x-nose.x)) root=p;
+    const rootA=toA(root), sideV=dirA(side,0,0);
+    for(let k=0;k<W.count;k++){
+      const f=k/(W.count-1);                                 // 0 = top row, 1 = bottom row
+      const elev=THREE.MathUtils.degToRad(16-36*f);
+      const yaw=THREE.MathUtils.degToRad(48+42*((k*3)%W.count)/(W.count-1));   // spread from forward-ish to sideways-back   // angle from forward towards the side
+      const dir=fwd.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(sideV,Math.sin(yaw));
+      dir.multiplyScalar(Math.cos(elev)).addScaledVector(up,Math.sin(elev)).normalize();
+      const p0=rootA.clone().addScaledVector(up,LA*(0.06-0.12*f)).addScaledVector(fwd,LA*0.03*Math.sin(k*1.7)).addScaledVector(sideV,-LA*0.01);
+      const len=LA*W.len*(0.8+0.35*Math.sin(Math.PI*(0.25+0.6*f)));
+      whisker(p0,dir,len);
+    }
+  }
+  window._whiskerInfo={L:+L.toFixed(4), LA:+LA.toFixed(3), nose:nose.toArray().map(x=>+x.toFixed(4))};
+}
+window.measureHead=()=>{
+  // nose tip and muzzle in eye/head-bone space (anchor = BoneAttachment on Bip01_Head_010)
+  const head=model.getObjectByName('Bip01_Head_010'); const anchor=head.children.find(c=>c.isGroup)||head;
+  model.updateMatrixWorld(true); let mesh=null; model.traverse(o=>{if(o.isSkinnedMesh) mesh=o;}); mesh.skeleton.update();
+  const pos=mesh.geometry.attributes.position, v=new THREE.Vector3(), pts=[];
+  const si=mesh.geometry.attributes.skinIndex, sw=mesh.geometry.attributes.skinWeight;
+  const hj=mesh.skeleton.bones.indexOf(head);
+  for(let i=0;i<pos.count;i++){
+    let w=0; for(let k=0;k<4;k++) if(si.getComponent(i,k)===hj) w+=sw.getComponent(i,k);
+    if(w<0.6) continue;
+    mesh.getVertexPosition(i,v); mesh.localToWorld(v); anchor.worldToLocal(v); pts.push(v.clone()); }
+  let nose=pts[0]; for(const p of pts) if(p.x>nose.x) nose=p;
+  let xmin=Infinity; for(const p of pts) xmin=Math.min(xmin,p.x);
+  const L=nose.x-xmin; const near=pts.filter(p=>p.x>nose.x-0.35*L && p.x<nose.x-0.12*L);
+  let zmin=Infinity,zmax=-Infinity; for(const p of near){zmin=Math.min(zmin,p.z); zmax=Math.max(zmax,p.z);}
+  let ymin=Infinity,ymax=-Infinity; for(const p of near){ymin=Math.min(ymin,p.y); ymax=Math.max(ymax,p.y);}
+  return {headVerts:pts.length, headLen:+L.toFixed(3), nose:nose.toArray().map(x=>+x.toFixed(3)), muzzleZ:[+zmin.toFixed(3),+zmax.toFixed(3)], muzzleY:[+ymin.toFixed(3),+ymax.toFixed(3)], n:near.length};
+};
 window.info=()=>{const b=new THREE.Box3().setFromObject(model);return {min:b.min.toArray(),max:b.max.toArray()}};
 window.setCam=(az,el,dist,tx,ty,tz,fov)=>{cam.fov=fov;cam.updateProjectionMatrix();
   const t=new THREE.Vector3(tx,ty,tz);

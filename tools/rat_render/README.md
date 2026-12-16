@@ -7,7 +7,7 @@ are rebuilt in `index.html` → `addEyes()`.
 1. Put `rat_animated_embedded.gltf` in this folder and run `npm install three@0.170.0` here.
 2. `python3 render_all.py . raw` (needs Python Playwright with Chromium)
 3. Crop/resize to 360px wide WebP into `android/app/src/main/res/drawable-nodpi/rat_*.webp`
-   (crop box 285,277 → 865,582 on the 1200×780 renders, with a soft fade on the right edge). Idle mode clips render at 20fps
+   (crop box 251,277 → 865,586 on the 1200×780 renders, with a soft fade on both side edges). Idle mode clips render at 20fps
    with `render_one.py . raw20 FBXExportClip_0 idle 20` (and the same for each extra).
 4. `python3 tools/make_rat_layouts.py` from the repo root.
 
@@ -29,3 +29,6 @@ as-is (matte fur) with the Godot eyes added by `index.html`; same crop box and f
 Sleep clips (falling asleep, sleeping, waking) are rendered by `render_sleep.py`: filmed from her
 other side and flipped, so her face shows while she sleeps; the camera turns from the
 idle-matching angle while she settles, and back as she wakes.
+
+Whiskers are built in `index.html` → `addWhiskers()`: 7 tapered white whiskers per side, rooted on the snout
+just behind the nose tip (found as her frontmost vertex), attached to the head bone.

@@ -100,12 +100,12 @@ public class QrActivity extends Activity {
         rat.setScaleType(ImageView.ScaleType.FIT_CENTER);
         rat.setContentDescription("CLAM the rat");
         int ratWidth = (int) (screen * 0.95f);
-        LinearLayout.LayoutParams ratLp = new LinearLayout.LayoutParams(ratWidth, ratWidth * 284 / 540);
+        LinearLayout.LayoutParams ratLp = new LinearLayout.LayoutParams(ratWidth, ratWidth * 272 / 540);
         ratLp.topMargin = dp(12);
         root.addView(rat, ratLp);
         // her body sits ~33% across the frame (the tail fills the rest), so shift her right to
         // centre the body; the tail runs off the edge of the screen
-        rat.setTranslationX(ratWidth * (0.5f - 0.349f));
+        rat.setTranslationX(ratWidth * (0.5f - 0.385f));
         if (frames.length > 0) rat.setImageResource(frames[0]);
 
         TextView hint = text("Tap anywhere to close", 12, "#5C5C5C");
