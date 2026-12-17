@@ -837,5 +837,15 @@
    "UA": 1,
    "US": 6
   }
+ },
+ "2026-12-16": {
+  "adds": 2,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "IT": 1,
+   "RU": 1
+  }
  }
 }
