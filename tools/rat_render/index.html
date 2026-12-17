@@ -96,14 +96,24 @@ function addWhiskers(model){
   const toA=(p)=>anchor.worldToLocal(p.clone());
   const q=new THREE.Quaternion(); anchor.getWorldQuaternion(q); const qi=q.clone().invert();
   const dirA=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(qi).normalize();
-  const fwd=dirA(0,0,-1), up=dirA(0,1,0);
+  // Her head's own frame, so both sides mirror exactly: lateral = eye-to-eye axis, up = world up
+  // made square to it, forward = towards the nose. Mid = halfway between the eyes.
+  const eyeL=new THREE.Vector3(1.0313921,1.7096758,-1.072938), eyeR=new THREE.Vector3(1.0697498,1.7357321,1.1103939);
+  const mid=eyeL.clone().add(eyeR).multiplyScalar(0.5);
+  const lat=eyeR.clone().sub(eyeL).normalize();
+  const up=dirA(0,1,0); up.addScaledVector(lat,-up.dot(lat)).normalize();
+  const fwd=new THREE.Vector3().crossVectors(up,lat).normalize();
+  const noseA=toA(nose); if(fwd.dot(noseA.clone().sub(mid))<0) fwd.negate();
   const s=anchor.getWorldScale(new THREE.Vector3()).x;   // world units per anchor unit
   const LA=L/s;
   const mat=new THREE.MeshLambertMaterial({color:0xffffff, emissive:0x777777, transparent:true, opacity:0.92});
-  function whisker(p0,dir,len){
-    const p2=p0.clone().addScaledVector(dir,len).addScaledVector(up,-W.sag*len).addScaledVector(fwd,-0.08*len);
-    const p1=p0.clone().addScaledVector(dir,len*0.5).addScaledVector(up,-0.02*len);
-    const curve=new THREE.QuadraticBezierCurve3(p0,p1,p2), N=24, S=6;
+  const whiskers=[];
+  function whisker(p0,dir,len,k,side){
+    // each whisker gets its own gentle curve: varied droop, a slight backward bend
+    const sag=W.sag*(0.75+0.5*((k*7)%5)/4), bend=0.05+0.06*((k*3)%4)/3;
+    const p2=dir.clone().multiplyScalar(len).addScaledVector(up,-sag*len).addScaledVector(fwd,-bend*len);
+    const p1=dir.clone().multiplyScalar(len*0.5).addScaledVector(up,-0.03*len).addScaledVector(fwd,-0.02*len);
+    const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(),p1,p2), N=24, S=6;
     const frames=curve.computeFrenetFrames(N,false), posA=[], idx=[];
     for(let i=0;i<=N;i++){ const u=i/N, c=curve.getPointAt(u), r=W.tip+(W.root-W.tip)*Math.pow(1-u,1.4);
       for(let j=0;j<S;j++){ const a=j/S*Math.PI*2;
@@ -111,14 +121,41 @@ function addWhiskers(model){
         posA.push(c.x+o.x,c.y+o.y,c.z+o.z); } }
     for(let i=0;i<N;i++) for(let j=0;j<S;j++){ const a=i*S+j,b=i*S+(j+1)%S,c=(i+1)*S+j,d=(i+1)*S+(j+1)%S; idx.push(a,c,b,b,c,d); }
     const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(posA,3)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m=new THREE.Mesh(geo,mat); m.frustumCulled=false; anchor.add(m);
+    const m=new THREE.Mesh(geo,mat); m.frustumCulled=false; m.position.copy(p0); anchor.add(m);
+    whiskers.push({m, dir:dir.clone(), side, phase:k*1.31+(side>0?0.6:0), phase2:k*2.17+1.0});
   }
+  // "Whisking": each whisker sweeps gently forward/back about its root, slightly out of step with
+  // the others. Whole cycles per clip, so every clip starts and ends at rest and they chain smoothly.
+  window.whisk=(name,t,d)=>{
+    const sleeping=/SLEEP/.test(name), amp=THREE.MathUtils.degToRad(sleeping?1.5:5);
+    const n=Math.max(1,Math.round(d*(sleeping?0.5:1.2))), w=2*Math.PI*n*t/d;
+    for(const e of whiskers){
+      const a=amp*(Math.sin(w+e.phase)-Math.sin(e.phase)) + 0.4*amp*(Math.sin(2*w+e.phase2)-Math.sin(e.phase2));
+      const b=0.45*amp*(Math.sin(w+e.phase2)-Math.sin(e.phase2));
+      const ax=new THREE.Vector3().crossVectors(e.dir,up).normalize();
+      e.m.quaternion.setFromAxisAngle(up,a*e.side).multiply(new THREE.Quaternion().setFromAxisAngle(ax,b));
+    }
+  };
+  // whisker pad on each side: the side of the snout a little behind the nose tip (in her head frame)
+  const hf=(pA)=>{const d=pA.clone().sub(mid); return {f:d.dot(fwd), u:d.dot(up), l:d.dot(lat)};};
+  const noseH=hf(noseA), allA=world.map(toA), pads={};
+  for(const sg of [-1,1]){
+    const fb=noseH.f-W.back*0.35*LA;
+    const cand=allA.filter(p=>{const h=hf(p); return Math.abs(h.f-fb)<0.12*LA && Math.abs(h.u-(noseH.u+0.08*LA))<0.18*LA && Math.sign(h.l-noseH.l)===sg;});
+    let best=null; for(const p of cand){const h=hf(p); if(!best||Math.abs(h.l)>Math.abs(best.l)) best=h;}
+    pads[sg]=best;
+  }
+  const pf=(pads[-1].f+pads[1].f)/2, pu=(pads[-1].u+pads[1].u)/2, pl=(Math.abs(pads[-1].l)+Math.abs(pads[1].l))/2;
+  window._whiskerRoots=[{measured:pads[-1]},{measured:pads[1]},{used:{f:pf,u:pu,l:pl}}];
   for(const side of [-1,1]){
-    // whisker pad: the side of the snout a little behind the nose tip
-    const zb=nose.z+W.back*0.35*L;
-    const pad=world.filter(p=>Math.abs(p.z-zb)<0.12*L && Math.abs(p.y-(nose.y+0.08*L))<0.18*L && Math.sign(p.x-nose.x)===side);
-    let root=pad[0]; for(const p of pad) if(Math.abs(p.x-nose.x)>Math.abs(root.x-nose.x)) root=p;
-    const rootA=toA(root), sideV=dirA(side,0,0);
+    // same forward/height on both sides; sideways, sit right on this side's skin at that spot
+    let surf=null;
+    for(const p of allA){const h=hf(p); if(Math.sign(h.l)!==side) continue;
+      if(Math.abs(h.f-pf)<0.07*LA && Math.abs(h.u-pu)<0.07*LA && (!surf||Math.abs(h.l)>surf)) surf=Math.abs(h.l);}
+    const lroot=(surf??pl)-0.01*LA;
+    window._whiskerRoots.push({side, surfaceL:+(surf??pl).toFixed(3)});
+    const rootA=mid.clone().addScaledVector(fwd,pf).addScaledVector(up,pu).addScaledVector(lat,side*lroot);
+    const sideV=lat.clone().multiplyScalar(side);
     for(let k=0;k<W.count;k++){
       const f=k/(W.count-1);                                 // 0 = top row, 1 = bottom row
       const elev=THREE.MathUtils.degToRad(16-36*f);
@@ -127,7 +164,7 @@ function addWhiskers(model){
       dir.multiplyScalar(Math.cos(elev)).addScaledVector(up,Math.sin(elev)).normalize();
       const p0=rootA.clone().addScaledVector(up,LA*(0.06-0.12*f)).addScaledVector(fwd,LA*0.03*Math.sin(k*1.7)).addScaledVector(sideV,-LA*0.01);
       const len=LA*W.len*(0.8+0.35*Math.sin(Math.PI*(0.25+0.6*f)));
-      whisker(p0,dir,len);
+      whisker(p0,dir,len,k,side);
     }
   }
   window._whiskerInfo={L:+L.toFixed(4), LA:+LA.toFixed(3), nose:nose.toArray().map(x=>+x.toFixed(4))};
@@ -154,7 +191,7 @@ window.info=()=>{const b=new THREE.Box3().setFromObject(model);return {min:b.min
 window.setCam=(az,el,dist,tx,ty,tz,fov)=>{cam.fov=fov;cam.updateProjectionMatrix();
   const t=new THREE.Vector3(tx,ty,tz);
   cam.position.set(t.x+dist*Math.cos(el)*Math.sin(az), t.y+dist*Math.sin(el), t.z+dist*Math.cos(el)*Math.cos(az)); cam.lookAt(t);};
-window.pose=(name,t,blink)=>{ if(window.setBlink) window.setBlink(blink||0); if(!action||action.getClip().name!==name){ mixer.stopAllAction(); action=mixer.clipAction(clips[name]); action.play(); }
+window.pose=(name,t,blink)=>{ if(window.setBlink) window.setBlink(blink||0); if(window.whisk) window.whisk(name,t,clips[name].duration); if(!action||action.getClip().name!==name){ mixer.stopAllAction(); action=mixer.clipAction(clips[name]); action.play(); }
   action.time=t; mixer.update(0); renderer.render(scene,cam); return renderer.domElement.toDataURL('image/png'); };
 window.clipDur=n=>clips[n].duration;
 </script></body></html>
