@@ -121,20 +121,15 @@ function addWhiskers(model){
     for(let i=0;i<N;i++) for(let j=0;j<S;j++){ const a=i*S+j,b=i*S+(j+1)%S,c=(i+1)*S+j,d=(i+1)*S+(j+1)%S; idx.push(a,c,b,b,c,d); }
     const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(posA,3)); geo.setIndex(idx); geo.computeVertexNormals();
     const m=new THREE.Mesh(geo,mat); m.name=`Whisker_${side<0?'L':'R'}${k+1}`; m.frustumCulled=false; m.position.copy(p0); anchor.add(m);
-    whiskers.push({m, dir:dir.clone(), side, phase:k*1.31+(side>0?0.6:0), phase2:k*2.17+1.0});
+    whiskers.push({m, dir:dir.clone(), side, k, row:k/(W.count-1)});
   }
-  // "Whisking": each whisker sweeps gently forward/back about its root, slightly out of step with
-  // the others. Whole cycles per clip, so every clip starts and ends at rest and they chain smoothly.
-  window.whisk=(name,t,d)=>{
-    const sleeping=/SLEEP/.test(name), amp=THREE.MathUtils.degToRad(sleeping?1.5:5);
-    const n=Math.max(1,Math.round(d*(sleeping?0.5:1.2))), w=2*Math.PI*n*t/d;
-    for(const e of whiskers){
-      const a=amp*(Math.sin(w+e.phase)-Math.sin(e.phase)) + 0.4*amp*(Math.sin(2*w+e.phase2)-Math.sin(e.phase2));
-      const b=0.45*amp*(Math.sin(w+e.phase2)-Math.sin(e.phase2));
-      const ax=new THREE.Vector3().crossVectors(e.dir,up).normalize();
-      e.m.quaternion.setFromAxisAngle(up,a*e.side).multiply(new THREE.Quaternion().setFromAxisAngle(ax,b));
-    }
-  };
+  // ---- Whisker motion -------------------------------------------------------------------
+  // Real rats whisk in bouts: both sides sweep forward (protraction) and back (retraction) together,
+  // spreading and lifting a little going forward and bunching going back; rear whiskers move a bit
+  // more and slightly later. Bout strength follows how much her head is moving in the animation.
+  // Head turns make the whiskers trail behind (lag). Asleep they relax back and droop, with breathing.
+  window._wf={up, lat, fwd};
+  window._whiskers=whiskers;
   // whisker pad on each side: the side of the snout a little behind the nose tip (in her head frame)
   const hf=(pA)=>{const d=pA.clone().sub(mid); return {f:d.dot(fwd), u:d.dot(up), l:d.dot(lat)};};
   const noseH=hf(noseA), allA=world.map(toA), pads={};
@@ -186,6 +181,69 @@ window.measureHead=()=>{
   let ymin=Infinity,ymax=-Infinity; for(const p of near){ymin=Math.min(ymin,p.y); ymax=Math.max(ymax,p.y);}
   return {headVerts:pts.length, headLen:+L.toFixed(3), nose:nose.toArray().map(x=>+x.toFixed(3)), muzzleZ:[+zmin.toFixed(3),+zmax.toFixed(3)], muzzleY:[+ymin.toFixed(3),+ymax.toFixed(3)], n:near.length};
 };
+// ---- precomputed head motion per clip (angular velocity in head space), for whisking + lag ----
+const WM={freq:4.0, amp:10, spread:0.35, lift:0.3, lag:0.07, lagMax:12, relaxBack:-6, relaxDroop:-4, breath:0.8};
+const motionCache={};
+function headMotion(name){
+  if(motionCache[name]) return motionCache[name];
+  const clip=clips[name], d=clip.duration, H=60, n=Math.max(2,Math.ceil(d*H)), dt=d/n;
+  const head=model.getObjectByName('Bip01_Head_010');
+  const act=mixer.clipAction(clip); mixer.stopAllAction(); act.play();
+  const qs=[]; for(let i=0;i<=n;i++){ act.time=Math.min(d,i*dt); mixer.update(0); model.updateMatrixWorld(true); qs.push(head.getWorldQuaternion(new THREE.Quaternion())); }
+  mixer.stopAllAction(); action=null;
+  const wu=[], wl=[], sp=[];
+  for(let i=0;i<=n;i++){
+    const a=qs[Math.max(0,i-1)], b=qs[Math.min(n,i+1)], h=dt*((i>0&&i<n)?2:1);
+    const dq=a.clone().invert().multiply(b); if(dq.w<0){dq.x=-dq.x;dq.y=-dq.y;dq.z=-dq.z;dq.w=-dq.w;}
+    const ang=2*Math.acos(Math.min(1,dq.w)), sn=Math.sqrt(Math.max(1e-12,1-dq.w*dq.w));
+    const axis=new THREE.Vector3(dq.x/sn,dq.y/sn,dq.z/sn), w=axis.multiplyScalar(ang/h);   // rad/s in head space
+    wu.push(w.dot(window._wf.up)); wl.push(w.dot(window._wf.lat)); sp.push(w.length());
+  }
+  const smooth=(arr,sec)=>{ const r=Math.max(1,Math.round(sec*H)), out=[];
+    for(let i=0;i<arr.length;i++){ let s=0,ws=0; for(let j=-2*r;j<=2*r;j++){ const k=Math.min(arr.length-1,Math.max(0,i+j)); const g=Math.exp(-0.5*(j/r)**2); s+=arr[k]*g; ws+=g; } out.push(s/ws); } return out; };
+  const m={d, H, n, wu:smooth(wu,0.06), wl:smooth(wl,0.06), act:smooth(sp,0.35)};
+  motionCache[name]=m; return m;
+}
+const lerpArr=(arr,m,t)=>{ const x=Math.min(m.n,Math.max(0,t*m.n/m.d)), i=Math.floor(x), f=x-i; return arr[i]*(1-f)+arr[Math.min(m.n,i+1)]*f; };
+function whiskOffsets(name,t){
+  // returns per-whisker [protract(deg), lift(deg)] plus shared lag [yaw, pitch] (deg)
+  const m=headMotion(name), d=m.d, sm=(u)=>{u=Math.min(1,Math.max(0,u)); return u*u*(3-2*u);};
+  const edge=sm(t/0.18)*sm((d-t)/0.18);                       // at rest at clip boundaries
+  const sleeping=name==='SLEEP_LOOP', entering=name==='SLEEP_ENTER', waking=name==='WAKE';
+  let relax=0; if(sleeping) relax=1; else if(entering) relax=sm((t/d-0.3)/0.6); else if(waking) relax=1-sm(t/(d*0.5));
+  const activity=Math.min(1, Math.max(0, (lerpArr(m.act,m,t)-0.25)/1.6));
+  let env=(0.18+0.82*activity)*edge*(1-relax);                 // whisking bout strength
+  const lagY=THREE.MathUtils.clamp(-WM.lag*lerpArr(m.wu,m,t)*57.3,-WM.lagMax,WM.lagMax)*edge;
+  const lagP=THREE.MathUtils.clamp(-WM.lag*lerpArr(m.wl,m,t)*57.3,-WM.lagMax,WM.lagMax)*edge;
+  const out=[];
+  for(const e of window._whiskers){
+    const ph=2*Math.PI*WM.freq*t - e.row*0.6;                  // rear rows slightly later
+    const wave=Math.sin(ph)+0.18*Math.sin(2*ph+0.7);           // smooth, slightly asymmetric sweep
+    const ampW=WM.amp*(0.8+0.4*e.row);                         // rear rows sweep more
+    let pro=env*ampW*wave, lift=env*ampW*WM.lift*wave;
+    pro+=env*ampW*WM.spread*(e.row-0.5)*wave;                  // fan out going forward, bunch going back
+    // relaxed when asleep, with a faint breathing movement
+    const br=sleeping?WM.breath*Math.sin(2*Math.PI*Math.max(1,Math.round(d*0.45))*t/d):0;
+    pro+=relax*WM.relaxBack; lift+=relax*WM.relaxDroop+br;
+    out.push([pro,lift]);
+  }
+  return {per:out, lagY, lagP};
+}
+function whiskQuats(name,t){
+  const {up,lat,fwd}=window._wf, o=whiskOffsets(name,t), D=THREE.MathUtils.degToRad, res=[];
+  const lagQ=new THREE.Quaternion().setFromAxisAngle(up,D(o.lagY)).multiply(new THREE.Quaternion().setFromAxisAngle(lat,D(o.lagP)));
+  window._whiskers.forEach((e,i)=>{
+    const sideV=lat.clone().multiplyScalar(e.side);
+    const s=Math.sign(new THREE.Vector3().crossVectors(up,sideV).dot(fwd))||1;   // + = towards the nose
+    const ax=new THREE.Vector3().crossVectors(e.dir,up).normalize();             // + = tips up
+    const q=lagQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(up,D(o.per[i][0])*s)).multiply(new THREE.Quaternion().setFromAxisAngle(ax,D(o.per[i][1])));
+    res.push(q);
+  });
+  return res;
+}
+window.whiskOffsets=whiskOffsets;
+window.whisk=(name,t)=>{ const qs=whiskQuats(name,t); window._whiskers.forEach((e,i)=>e.m.quaternion.copy(qs[i])); };
+window.whiskStats=(name)=>{ const m=headMotion(name); const a=m.act.slice().sort((x,y)=>x-y); return {d:+m.d.toFixed(2), act_p10:+a[Math.floor(a.length*0.1)].toFixed(2), act_p50:+a[Math.floor(a.length*0.5)].toFixed(2), act_p90:+a[Math.floor(a.length*0.9)].toFixed(2)}; };
 window.exportGLB=async(withEyes)=>{
   // the model as loaded (rest pose), with whiskers; eyes optional; returns base64 .glb
   const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
