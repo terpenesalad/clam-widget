@@ -254,7 +254,21 @@ window.exportGLB=async(withEyes)=>{
   anchor.children.forEach(c=>{ if(!/^Whisker_/.test(c.name)){ c.visible=!!withEyes; c.name=c.name&&c.name!=='Eye'?c.name:`Eye_${++ei}`;
     // eyes are placed with a custom matrix; the exporter needs position/rotation/scale instead
     if(!c.matrixAutoUpdate){ c.matrix.decompose(c.position,c.quaternion,c.scale); c.matrixAutoUpdate=true; } } });
-  const buf=await new GLTFExporter().parseAsync(model,{binary:true, animations:Object.values(clips), onlyVisible:true});
+  // Bake the whisking into every animation: one rotation track per whisker, sampled at 30 fps.
+  const rest=[]; model.traverse(o=>rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]));
+  const baked=[];
+  for(const clip of Object.values(clips)){
+    const d=clip.duration, n=Math.max(2,Math.round(d*30)), times=[], vals=window._whiskers.map(()=>[]);
+    for(let i=0;i<=n;i++){ const t=d*i/n; times.push(t); whiskQuats(clip.name,t).forEach((q,j)=>vals[j].push(q.x,q.y,q.z,q.w)); }
+    const tracks=clip.tracks.slice();
+    window._whiskers.forEach((e,j)=>tracks.push(new THREE.QuaternionKeyframeTrack(`${e.m.name}.quaternion`,times,vals[j])));
+    baked.push(new THREE.AnimationClip(clip.name,d,tracks));
+  }
+  mixer.stopAllAction(); action=null;
+  for(const [o,p,q,sc] of rest){ o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); }   // back to the rest pose
+  window._whiskers.forEach(e=>e.m.quaternion.identity());
+  model.updateMatrixWorld(true);
+  const buf=await new GLTFExporter().parseAsync(model,{binary:true, animations:baked, onlyVisible:true});
   let bin=''; const u=new Uint8Array(buf); for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));
   return btoa(bin);
 };
@@ -262,7 +276,7 @@ window.info=()=>{const b=new THREE.Box3().setFromObject(model);return {min:b.min
 window.setCam=(az,el,dist,tx,ty,tz,fov)=>{cam.fov=fov;cam.updateProjectionMatrix();
   const t=new THREE.Vector3(tx,ty,tz);
   cam.position.set(t.x+dist*Math.cos(el)*Math.sin(az), t.y+dist*Math.sin(el), t.z+dist*Math.cos(el)*Math.cos(az)); cam.lookAt(t);};
-window.pose=(name,t,blink)=>{ if(window.setBlink) window.setBlink(blink||0); if(window.whisk) window.whisk(name,t,clips[name].duration); if(!action||action.getClip().name!==name){ mixer.stopAllAction(); action=mixer.clipAction(clips[name]); action.play(); }
+window.pose=(name,t,blink)=>{ if(window.setBlink) window.setBlink(blink||0); if(window.whisk && window._whiskers) window.whisk(name,t,clips[name].duration); if(!action||action.getClip().name!==name){ mixer.stopAllAction(); action=mixer.clipAction(clips[name]); action.play(); }
   action.time=t; mixer.update(0); renderer.render(scene,cam); return renderer.domElement.toDataURL('image/png'); };
 window.clipDur=n=>clips[n].duration;
 </script></body></html>
