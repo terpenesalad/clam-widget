@@ -27,8 +27,7 @@ new GLTFLoader().load(new URLSearchParams(location.search).get('m')||'rat.gltf',
     if(o.material&&o.material.name==='Mouse'){o.material.metalness=0; o.material.roughness=window.FUR_ROUGH??0.85; o.material.color.setScalar(window.FUR_TONE??1.0);}}});
   mixer=new THREE.AnimationMixer(model);
   g.animations.forEach(c=>clips[c.name]=c);
-  addEyes(model);
-  addWhiskers(model);
+  if(!window.NO_EXTRAS){ addEyes(model); addWhiskers(model); }
   window.ready=true;
 });
 function addEyes(model){
@@ -121,7 +120,7 @@ function addWhiskers(model){
         posA.push(c.x+o.x,c.y+o.y,c.z+o.z); } }
     for(let i=0;i<N;i++) for(let j=0;j<S;j++){ const a=i*S+j,b=i*S+(j+1)%S,c=(i+1)*S+j,d=(i+1)*S+(j+1)%S; idx.push(a,c,b,b,c,d); }
     const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(posA,3)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m=new THREE.Mesh(geo,mat); m.frustumCulled=false; m.position.copy(p0); anchor.add(m);
+    const m=new THREE.Mesh(geo,mat); m.name=`Whisker_${side<0?'L':'R'}${k+1}`; m.frustumCulled=false; m.position.copy(p0); anchor.add(m);
     whiskers.push({m, dir:dir.clone(), side, phase:k*1.31+(side>0?0.6:0), phase2:k*2.17+1.0});
   }
   // "Whisking": each whisker sweeps gently forward/back about its root, slightly out of step with
@@ -186,6 +185,20 @@ window.measureHead=()=>{
   let zmin=Infinity,zmax=-Infinity; for(const p of near){zmin=Math.min(zmin,p.z); zmax=Math.max(zmax,p.z);}
   let ymin=Infinity,ymax=-Infinity; for(const p of near){ymin=Math.min(ymin,p.y); ymax=Math.max(ymax,p.y);}
   return {headVerts:pts.length, headLen:+L.toFixed(3), nose:nose.toArray().map(x=>+x.toFixed(3)), muzzleZ:[+zmin.toFixed(3),+zmax.toFixed(3)], muzzleY:[+ymin.toFixed(3),+ymax.toFixed(3)], n:near.length};
+};
+window.exportGLB=async(withEyes)=>{
+  // the model as loaded (rest pose), with whiskers; eyes optional; returns base64 .glb
+  const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
+  if(window.setBlink) window.setBlink(0);
+  const head=model.getObjectByName('Bip01_Head_010'); const anchor=head.children.find(c=>c.isGroup);
+  anchor.name='HeadExtras';
+  let ei=0;
+  anchor.children.forEach(c=>{ if(!/^Whisker_/.test(c.name)){ c.visible=!!withEyes; c.name=c.name&&c.name!=='Eye'?c.name:`Eye_${++ei}`;
+    // eyes are placed with a custom matrix; the exporter needs position/rotation/scale instead
+    if(!c.matrixAutoUpdate){ c.matrix.decompose(c.position,c.quaternion,c.scale); c.matrixAutoUpdate=true; } } });
+  const buf=await new GLTFExporter().parseAsync(model,{binary:true, animations:Object.values(clips), onlyVisible:true});
+  let bin=''; const u=new Uint8Array(buf); for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));
+  return btoa(bin);
 };
 window.info=()=>{const b=new THREE.Box3().setFromObject(model);return {min:b.min.toArray(),max:b.max.toArray()}};
 window.setCam=(az,el,dist,tx,ty,tz,fov)=>{cam.fov=fov;cam.updateProjectionMatrix();
