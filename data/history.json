@@ -856,5 +856,14 @@
   "countries": {
    "US": 1
   }
+ },
+ "2026-12-19": {
+  "adds": 1,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "AT": 1
+  }
  }
 }
