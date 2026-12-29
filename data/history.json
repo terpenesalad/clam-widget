@@ -872,5 +872,14 @@
   "purchases": 0,
   "gifts": 0,
   "countries": {}
+ },
+ "2026-12-28": {
+  "adds": 1,
+  "deletes": 0,
+  "purchases": 0,
+  "gifts": 0,
+  "countries": {
+   "AU": 1
+  }
  }
 }
