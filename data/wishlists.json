@@ -2,10 +2,10 @@
   "title": "CLAM WISHLISTS",
   "total": 166,
   "total_text": "166",
-  "latest_day": "2026-12-28",
-  "latest_day_text": "28 Dec",
-  "latest_change": 1,
-  "latest_change_text": "+1",
+  "latest_day": "2026-12-29",
+  "latest_day_text": "29 Dec",
+  "latest_change": 0,
+  "latest_change_text": "+0",
   "week_change": 0,
   "week_change_text": "+0",
   "top_countries": [
@@ -159,5 +159,5 @@
     }
   ],
   "country_count": 37,
-  "checked_at": "05:52"
+  "checked_at": "11:42"
 }
